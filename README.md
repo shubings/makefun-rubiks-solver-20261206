@@ -39,6 +39,6 @@ extra tables and multi-axis views are this entry's own.
 mkdir -p out && MAKEFUN_INPUT_DIR=<input-dir> MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
-On the kit's practice set this scores about 690,000 of 1,000,000
-(average solution ≈ 19.3 moves against par 14–16), above the house
+On the kit's practice set this scores about 700,000 of 1,000,000
+(average solution ≈ 19 moves against par 14–16), above the house
 two-phase baseline's ≈ 585,000.

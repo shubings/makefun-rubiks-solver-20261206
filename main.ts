@@ -228,42 +228,75 @@ function rotateFacelets(s,rot){ const out=new Array(54); for(let i=0;i<54;i++) o
 function invertCube(cube){ const d=new Cube(); for(let i=0;i<8;i++) d.cp[cube.cp[i]]=i; for(let t=0;t<8;t++) d.co[t]=(3-cube.co[d.cp[t]])%3; for(let i=0;i<12;i++) d.ep[cube.ep[i]]=i; for(let t=0;t<12;t++) d.eo[t]=cube.eo[d.ep[t]]%2; return d; }
 function invertMoves(moves){ return moves.slice().reverse().map(m=>{ const p=m%3; return ((m/3)|0)*3+(p===1?1:(p===0?2:0)); }); }
 
-function solveOne(facelets, budgetScale=1){
+function solveBase(facelets){
  initTables();
  const orig=Cube.fromFacelets(facelets);
- if(!orig) return {moves:null,nodes:0};
- if(orig.isSolved()) return {moves:[],nodes:0};
+ if(!orig) return null;
+ if(orig.isSolved()) return {orig,views:[],ordered:[],best:[],nodes:0};
  const views=[];
  for(const rot of AXIS_VIEWS) for(const inv of [false,true]){
   let cube=Cube.fromFacelets(rotateFacelets(facelets,rot)); if(!cube) continue; if(inv) cube=invertCube(cube);
   views.push({rot,inv,cube,firstLen:99});
  }
- let best=null, totalNodes=0;
+ const state={orig,views,ordered:[],best:null,nodes:0};
  const toOriginal=(mv,rot,inv)=>{ let m=mv; if(inv) m=invertMoves(m); const cand=m.map(x=>rot.moveMap[x]); const chk=orig.clone(); chk.apply(cand); return chk.isSolved()?cand:null; };
- const consider=(mv,rot,inv)=>{ if(!mv) return false; const cand=toOriginal(mv,rot,inv); if(cand&&(!best||cand.length<best.length)){ best=cand; return true; } return false; };
- for(const v of views){ const r=solveView(v.cube,{maxLength:22,nodes:1000000*budgetScale,first:true}); totalNodes+=r.nodes; if(r.moves){ const cand=toOriginal(r.moves,v.rot,v.inv); if(cand){ v.firstLen=cand.length; if(!best||cand.length<best.length) best=cand; } } }
- if(!best){ const r=solveView(orig,{maxLength:30,nodes:20000000*budgetScale,first:true}); totalNodes+=r.nodes; if(r.moves) best=r.moves; }
- if(!best) return {moves:null,nodes:totalNodes};
- const ordered=views.slice().sort((a,b)=>a.firstLen-b.firstLen);
- const rounds=[{per:2000000,views:12,first:true},{per:6000000,views:6,first:true},{per:15000000,views:3,first:false}];
+ state.toOriginal=toOriginal;
+ state.consider=(mv,rot,inv)=>{ if(!mv) return false; const cand=toOriginal(mv,rot,inv); if(cand&&(!state.best||cand.length<state.best.length)){ state.best=cand; return true; } return false; };
+ for(const v of views){ const r=solveView(v.cube,{maxLength:22,nodes:1000000,first:true}); state.nodes+=r.nodes; if(r.moves){ const cand=toOriginal(r.moves,v.rot,v.inv); if(cand){ v.firstLen=cand.length; if(!state.best||cand.length<state.best.length) state.best=cand; } } }
+ if(!state.best){ const r=solveView(orig,{maxLength:30,nodes:20000000,first:true}); state.nodes+=r.nodes; if(r.moves) state.best=r.moves; }
+ if(!state.best) return state;
+ state.ordered=views.slice().sort((a,b)=>a.firstLen-b.firstLen);
+ const rounds=[{per:400000,views:12,first:true},{per:1200000,views:6,first:true},{per:3000000,views:3,first:false}];
  for(const round of rounds){
-  if(best.length<=15) break;
-  for(const v of ordered.slice(0,round.views)){
-   if(best.length<=15) break;
-   const r=solveView(v.cube,{maxLength:best.length-1,nodes:round.per*budgetScale,first:round.first,leafCap:Infinity}); totalNodes+=r.nodes;
-   consider(r.moves,v.rot,v.inv);
+  if(state.best.length<=15) break;
+  for(const v of state.ordered.slice(0,round.views)){
+   if(state.best.length<=15) break;
+   const r=solveView(v.cube,{maxLength:state.best.length-1,nodes:round.per,first:round.first}); state.nodes+=r.nodes;
+   state.consider(r.moves,v.rot,v.inv);
   }
  }
- return {moves:best,nodes:totalNodes};
+ return state;
+}
+function improveExtra(state, phases, allowance){
+ // phases: [{per, views}] applied in order; allowance caps extra nodes for this call (checked between view searches)
+ let used=0;
+ for(const ph of phases){
+  if(!state.best||state.best.length<20) break;
+  for(const v of state.ordered.slice(0,ph.views)){
+   if(state.best.length<20) break;
+   if(used>=allowance) return used;
+   const budget=Math.min(ph.per, allowance-used);
+   const r=solveView(v.cube,{maxLength:state.best.length-1,nodes:budget,first:true}); state.nodes+=r.nodes; used+=r.nodes;
+   state.consider(r.moves,v.rot,v.inv);
+  }
+ }
+ return used;
+}
+function solveSet(faceletsList, totalCap=430000000){
+ initTables();
+ const states=faceletsList.map(solveBase);
+ let used=0; for(const st of states) used+=st?st.nodes:0;
+ const order=states.map((st,i)=>({st,i})).filter(x=>x.st&&x.st.best&&x.st.best.length>=20).sort((a,b)=>b.st.best.length-a.st.best.length||a.i-b.i);
+ const phaseA=[{per:4000000,views:12}];
+ for(const {st} of order){ if(used>=totalCap) break; used+=improveExtra(st,phaseA,totalCap-used); }
+ const order2=states.map((st,i)=>({st,i})).filter(x=>x.st&&x.st.best&&x.st.best.length>=20).sort((a,b)=>b.st.best.length-a.st.best.length||a.i-b.i);
+ const phaseB=[{per:10000000,views:4}];
+ for(const {st} of order2){ if(used>=totalCap) break; used+=improveExtra(st,phaseB,totalCap-used); }
+ return states.map(st=>({moves:st?st.best:null,nodes:st?st.nodes:0}));
+}
+function solveOne(facelets, budgetScale=1){
+ const [r]=solveSet([facelets], Math.floor(43000000*budgetScale));
+ return r;
 }
 
 // ---- entry point: answer every instance under /input (MAKEFUN_INPUT_DIR for local runs) ----
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const O = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 initTables();
-for (const id of readdirSync(I).sort()) {
-  const facelets = readFileSync(join(I, id, 'cube.txt'), 'utf8').trim();
-  const { moves } = solveOne(facelets, 0.3);
+const ids = readdirSync(I).sort();
+const faceletsList = ids.map((id) => readFileSync(join(I, id, 'cube.txt'), 'utf8').trim());
+const results = solveSet(faceletsList);
+ids.forEach((id, i) => {
   mkdirSync(join(O, id), { recursive: true });
-  writeFileSync(join(O, id, 'solution.txt'), (moves ?? []).map(moveName).join(' ') + '\n');
-}
+  writeFileSync(join(O, id, 'solution.txt'), (results[i].moves ?? []).map(moveName).join(' ') + '\n');
+});
