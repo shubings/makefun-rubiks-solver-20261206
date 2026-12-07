@@ -504,7 +504,7 @@ function improveCubeDeep(state,allowance){
 }
 // Set-level allocation: breadth-first passes over the hardest cubes first, so every hard cube
 // gets its d1=12 enumeration started before any cube burns budget proving no improvement.
-function solveSet(faceletsList,totalCap=105000000){
+function solveSet(faceletsList,totalCap=100000000){
  initTables();
  const states=faceletsList.map(makeState);
  let used=0; for(const st of states) used+=st?st.nodes:0;
@@ -519,7 +519,7 @@ function solveSet(faceletsList,totalCap=105000000){
  return states.map(st=>({moves:st?st.best:null,nodes:st?st.nodes:0}));
 }
 function solveOne(facelets,budgetScale=1){
- const [r]=solveSet([facelets],Math.floor(10500000*budgetScale));
+ const [r]=solveSet([facelets],Math.floor(10000000*budgetScale));
  return r;
 }
 
