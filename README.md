@@ -27,6 +27,13 @@ search:
   improvement rounds re-search each view for a strictly shorter solution
   under deterministic node budgets (no wall-clock use, so two runs write
   identical bytes).
+- **v3 search economy**: phase-1 enumeration is pruned by an admissible
+  corner-permutation × slice-combination projection table, enumerated
+  leaves are cached per view and reused across improvement rounds (phase-2
+  tries run in batches during enumeration, with proven-failure caching),
+  and the set-level node budget is allocated in breadth-first passes over
+  the hardest cubes first — so every hard cube's depth-12 phase-1
+  enumeration completes instead of a few cubes consuming the whole budget.
 
 The cubie model and two-phase coordinates derive from cubejs 1.3.2 (MIT,
 Copyright (c) 2013-2017 Petri Lehtinen, Copyright (c) 2018 Ludovic
@@ -39,6 +46,6 @@ extra tables and multi-axis views are this entry's own.
 mkdir -p out && MAKEFUN_INPUT_DIR=<input-dir> MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
-On the kit's practice set this scores about 700,000 of 1,000,000
-(average solution ≈ 19 moves against par 14–16), above the house
+On the kit's practice set this scores about 716,000 of 1,000,000
+(average solution ≈ 18.9 moves against par 14–16), above the house
 two-phase baseline's ≈ 585,000.
